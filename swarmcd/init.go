@@ -2,6 +2,7 @@ package swarmcd
 
 import (
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path"
@@ -107,9 +108,7 @@ func initStacks() error {
 
 func initDockerCli() (err error) {
 	// suppress command outputs (errors are returned as objects)
-	nullFile, _ := os.Open("/dev/null")
-	defer nullFile.Close()
-	dockerCli, err = command.NewDockerCli(command.WithOutputStream(nullFile), command.WithErrorStream(nullFile))
+	dockerCli, err = command.NewDockerCli(command.WithOutputStream(io.Discard), command.WithErrorStream(io.Discard))
 	if err != nil {
 		return fmt.Errorf("could not create a docker cli object: %w", err)
 	}

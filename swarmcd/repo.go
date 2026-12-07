@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
 )
 
@@ -38,7 +39,7 @@ func newStackRepo(name string, path string, url string, auth *http.BasicAuth) (*
 			// we get this error when provided creds are invalid
 			// which can mislead users into thinking they
 			// haven't provided creds correctly
-			if err.Error() == "authentication required" {
+			if errors.Is(err, transport.ErrAuthenticationRequired) {
 				err = fmt.Errorf("authentication failed")
 			}
 			return nil, fmt.Errorf("could not clone repo %s: %w", name, err)
@@ -84,7 +85,7 @@ func (repo *stackRepo) pullChanges(branch string) (revision string, err error) {
 		// we get this error when provided creds are invalid
 		// which can mislead users into thinking they
 		// haven't provided creds correctly
-		if err.Error() == "authentication required" {
+		if errors.Is(err, transport.ErrAuthenticationRequired) {
 			err = fmt.Errorf("authentication failed")
 		}
 		return "", fmt.Errorf("could not pull %s branch in %s repo: %w", branch, repo.name, err)

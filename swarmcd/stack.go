@@ -2,7 +2,7 @@ package swarmcd
 
 import (
 	"bytes"
-	"crypto/md5"
+	"crypto/md5" //nolint:gosec // content fingerprint for object names, not a security control
 	"fmt"
 	"log/slog"
 	"os"
@@ -125,7 +125,10 @@ func (swarmStack *swarmStack) renderComposeTemplate(templateContents []byte) ([]
 		return nil, fmt.Errorf("could not read %s stack values file: %w", swarmStack.name, err)
 	}
 	var valuesMap map[string]any
-	yaml.Unmarshal(valuesBytes, &valuesMap)
+	err = yaml.Unmarshal(valuesBytes, &valuesMap)
+	if err != nil {
+		return nil, fmt.Errorf("could not parse %s stack values file: %w", swarmStack.name, err)
+	}
 	templ, err := template.New(swarmStack.name).Parse(string(templateContents[:]))
 	if err != nil {
 		return nil, fmt.Errorf("could not parse %s stack compose file as a Go template: %w", swarmStack.name, err)
@@ -246,7 +249,7 @@ func (swarmStack *swarmStack) rotateObjects(objects map[string]any, objectType s
 			return fmt.Errorf("could not read file %s for rotation: %w", objectFilePath, err)
 		}
 		log.Debug("computing hash...", "file", objectFile)
-		hash := fmt.Sprintf("%x", md5.Sum(configFileBytes))[:8]
+		hash := fmt.Sprintf("%x", md5.Sum(configFileBytes))[:8] //nolint:gosec // see import
 		newObjectName := swarmStack.name + "-" + objectName + "-" + hash
 		log.Debug("renaming...", "new_name", newObjectName)
 		objectMap["name"] = newObjectName
@@ -260,8 +263,14 @@ func (swarmStack *swarmStack) writeStack(composeMap map[string]any) error {
 		return fmt.Errorf("could not store compose file as yaml after calculating hashes for stack %s", swarmStack.name)
 	}
 	composeFile := path.Join(swarmStack.repo.path, swarmStack.composePath)
-	fileInfo, _ := os.Stat(composeFile)
-	os.WriteFile(composeFile, composeFileBytes, fileInfo.Mode())
+	fileInfo, err := os.Stat(composeFile)
+	if err != nil {
+		return fmt.Errorf("could not stat compose file %s: %w", composeFile, err)
+	}
+	err = os.WriteFile(composeFile, composeFileBytes, fileInfo.Mode())
+	if err != nil {
+		return fmt.Errorf("could not write compose file %s: %w", composeFile, err)
+	}
 	return nil
 }
 
