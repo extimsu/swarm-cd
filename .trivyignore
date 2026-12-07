@@ -1,0 +1,11 @@
+# Accepted findings. Each entry needs a reason; remove it once the fix is adopted.
+
+# docker/cli: privilege escalation through malicious plugin binaries on Windows.
+# SwarmCD ships as a Linux image and does not load CLI plugins. Fixed in docker/cli v29,
+# which needs a migration to the new moby client API.
+CVE-2025-15558
+
+# Dockerfile runs as root: SwarmCD drives the host's Docker daemon through the mounted
+# /var/run/docker.sock, which is root-owned with a host-specific group, so a fixed
+# non-root user would break existing deployments.
+DS-0002

@@ -1,9 +1,38 @@
 version: 2
 updates:
-  - package-ecosystem: "npm"
-    directory: "/ui"
+  - package-ecosystem: gomod
+    directory: /
     schedule:
-      interval: "weekly"
-    rebase-strategy: "auto"
+      interval: weekly
     labels:
       - dependencies
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    groups:
+      ui-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]

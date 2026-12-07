@@ -1,0 +1,38 @@
+name: Bug report
+description: SwarmCD doesn't behave as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For security problems, don't open an issue. Follow the security policy instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: The relevant parts of `config.yaml`, `repos.yaml` and `stacks.yaml`. Remove passwords and tokens.
+      render: yaml
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: SwarmCD logs around the problem, ideally with `LOG_LEVEL=debug`.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: SwarmCD version
+      description: Image tag or digest.
+    validations:
+      required: true
+  - type: input
+    id: docker-version
+    attributes:
+      label: Docker Engine version
+      description: Output of `docker version --format '{{.Server.Version}}'` on the Swarm manager.

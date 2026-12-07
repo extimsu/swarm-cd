@@ -1,0 +1,23 @@
+version: "2"
+
+linters:
+  # The standard set (errcheck, govet, ineffassign, staticcheck, unused) plus security checks.
+  enable:
+    - gosec
+  settings:
+    gosec:
+      excludes:
+        # Compose, values and secret file paths come from the operator's config and the
+        # deployed repos. Both are trusted: anyone who can push to a repo can already deploy any service.
+        - G304
+  exclusions:
+    rules:
+      # Tests write temp files with ordinary permissions and skip Close errors during cleanup.
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+
+formatters:
+  enable:
+    - gofmt
