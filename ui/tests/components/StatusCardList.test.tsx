@@ -23,7 +23,7 @@ describe("StatusCardList", () => {
 
   it("should filter out the whole list of statuses if query is not found", () => {
     render(<StatusCardList statuses={statuses} query="NOT FOUND!!!" />)
-    for(const query of ["Foobar", "FooFoo", "Boobaz"]) {
+    for (const query of ["Foobar", "FooFoo", "Boobaz"]) {
       expect(screen.queryByText(query)).not.toBeInTheDocument()
     }
     expect(screen.getByText(/No items/i)).toBeInTheDocument()
