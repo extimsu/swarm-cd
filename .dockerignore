@@ -1,0 +1,10 @@
+.git
+.github
+.repowise
+.claude
+.vscode
+docs
+e2e
+**/node_modules
+ui/dist
+ui/coverage

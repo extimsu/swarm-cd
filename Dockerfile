@@ -1,13 +1,13 @@
 # Stage 1: Build the frontend
-FROM node:22-alpine3.19 AS frontend-build
+FROM node:24-alpine AS frontend-build
 WORKDIR /ui
 COPY ui/package.json ui/package-lock.json ./
-RUN npm install
+RUN npm ci
 COPY ui/ ./
 RUN npm run build
 
 # Stage 2: Build the backend
-FROM golang:1.22-alpine AS backend-build
+FROM golang:1.27-alpine AS backend-build
 ARG TARGETARCH
 WORKDIR /backend
 COPY go.mod go.sum ./
@@ -19,7 +19,7 @@ COPY swarmcd/ swarmcd/
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -o /swarm-cd ./cmd/
 
 # Stage 3: Final production image (depends on previous stages)
-FROM alpine:3.22.1
+FROM alpine:3.25
 WORKDIR /app
 RUN apk add --no-cache ca-certificates gnupg && update-ca-certificates
 # Copy the built backend binary from the backend build stage
