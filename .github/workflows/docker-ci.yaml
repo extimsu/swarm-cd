@@ -41,13 +41,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Login to Docker Hub
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        if: ${{ github.ref_name == 'main' }}
-        with:
-          username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
@@ -95,13 +88,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        if: ${{ github.ref_name == 'main' }}
-        with:
-          username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push by digest
         id: build
@@ -182,6 +168,7 @@ jobs:
 
       - name: Login to Docker Hub
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        if: ${{ vars.DOCKERHUB_USERNAME != '' }}
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -195,6 +182,7 @@ jobs:
             $(printf 'ghcr.io/${{ github.repository }}@sha256:%s ' *)
 
       - name: Push to Docker Hub
+        if: ${{ vars.DOCKERHUB_USERNAME != '' }}
         working-directory: /tmp/digests
         run: |
           # Tag and push each digest to Docker Hub
@@ -210,15 +198,15 @@ jobs:
             -t ${{ vars.DOCKERHUB_USERNAME }}/swarm-cd:${{ needs.release.outputs.new_release_version }} \
             $(printf 'ghcr.io/${{ github.repository }}@sha256:%s ' *)
 
-      - name: Inspect images
-        run: |
-          docker buildx imagetools inspect ghcr.io/${{ github.repository }}:latest
           docker buildx imagetools inspect ${{ vars.DOCKERHUB_USERNAME }}/swarm-cd:latest
+
+      - name: Inspect images
+        run: docker buildx imagetools inspect ghcr.io/${{ github.repository }}:latest
 
   update-dockerhub-description:
     name: Update Docker Hub Description
     needs: [push-manifest]
-    if: ${{ github.ref_name == 'main' }}
+    if: ${{ github.ref_name == 'main' && vars.DOCKERHUB_USERNAME != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
