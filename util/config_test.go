@@ -225,3 +225,35 @@ func TestGetConfigsPath(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadConfigsUsers(t *testing.T) {
+	const hash = "$2a$04$EHtbSBG/QfxElYyW8BYEguX4gAy1UJUPWvBXgXyWwEtrvNPomMXXO"
+	err := loadConfigsFrom(t, map[string]string{
+		"config.yaml": "users:\n  Ops:\n    password_hash: \"" + hash + "\"\n    role: admin\n  viewer:\n    password_hash: \"" + hash + "\"\n    role: readonly\n",
+		"repos.yaml":  "",
+		"stacks.yaml": "",
+	})
+	if err != nil {
+		t.Fatalf("LoadConfigs() error = %v", err)
+	}
+	want := map[string]*UserConfig{
+		"ops":    {PasswordHash: hash, Role: RoleAdmin}, // viper lowercases keys
+		"viewer": {PasswordHash: hash, Role: RoleReadonly},
+	}
+	if !reflect.DeepEqual(Configs.Users, want) {
+		t.Errorf("Users = %+v, want %+v", Configs.Users, want)
+	}
+}
+
+func TestLoadConfigsRejectsInvalidUsers(t *testing.T) {
+	tests := map[string]string{
+		"role must be":         "users:\n  ops:\n    password_hash: \"$2a$04$EHtbSBG/QfxElYyW8BYEguX4gAy1UJUPWvBXgXyWwEtrvNPomMXXO\"\n    role: root\n",
+		"is not a bcrypt hash": "users:\n  ops:\n    password_hash: hunter2\n    role: admin\n",
+	}
+	for want, config := range tests {
+		err := loadConfigsFrom(t, map[string]string{"config.yaml": config, "repos.yaml": "", "stacks.yaml": ""})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("LoadConfigs() with %q: error = %v, want %q", config, err, want)
+		}
+	}
+}

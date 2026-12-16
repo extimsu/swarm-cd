@@ -1,14 +1,19 @@
-import { Box, Flex, HStack, IconButton, Input, Link, Text, useColorModeValue } from "@chakra-ui/react"
+import { Box, Flex, HStack, IconButton, Input, Link, Text, Tooltip, useColorModeValue } from "@chakra-ui/react"
 import React from "react"
-import { FaGithub } from "react-icons/fa"
+import { FaGithub, FaSignOutAlt } from "react-icons/fa"
+import { User } from "../api"
 import ColorToggleButton from "./ColorToggleButton"
 
 function HeaderBar({
   onQueryChange,
-  error
+  error,
+  user,
+  onLogout
 }: Readonly<{
   onQueryChange: (query: string) => void
   error: boolean
+  user: User
+  onLogout: () => void
 }>): React.ReactElement {
   return (
     <Box
@@ -24,7 +29,7 @@ function HeaderBar({
       <Flex justifyContent="space-between" alignItems="center">
         <Title />
         <SearchBar onQueryChange={onQueryChange} error={error} />
-        <HeaderLinks />
+        <HeaderLinks user={user} onLogout={onLogout} />
       </Flex>
     </Box>
   )
@@ -33,9 +38,11 @@ function HeaderBar({
 function Title(): React.ReactElement {
   return (
     <HStack>
-      <Text fontSize="xl" fontWeight="bold">
-        SwarmCD
-      </Text>
+      <Link href="#/" _hover={{ textDecoration: "none" }}>
+        <Text fontSize="xl" fontWeight="bold">
+          SwarmCD
+        </Text>
+      </Link>
     </HStack>
   )
 }
@@ -61,9 +68,15 @@ function SearchBar({
   )
 }
 
-function HeaderLinks(): React.ReactElement {
+function HeaderLinks({ user, onLogout }: Readonly<{ user: User; onLogout: () => void }>): React.ReactElement {
   return (
     <HStack>
+      <Text fontSize="sm" whiteSpace="nowrap">
+        {user.Username} ({user.Role})
+      </Text>
+      <Tooltip label="Log out">
+        <IconButton aria-label="Log out" icon={<FaSignOutAlt />} variant="ghost" isRound size="lg" onClick={onLogout} />
+      </Tooltip>
       <Link href="https://github.com/m-adawi/swarm-cd/" isExternal>
         <IconButton aria-label="GitHub" icon={<FaGithub />} variant="ghost" isRound size="lg" />
       </Link>

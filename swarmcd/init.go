@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/docker/cli/cli/command"
 	"github.com/docker/cli/cli/flags"
@@ -15,9 +16,14 @@ import (
 )
 
 type StackStatus struct {
-	Error    string
-	Revision string
-	RepoURL  string
+	Error string
+	// Revision is the last deployed revision.
+	Revision        string
+	RepoURL         string
+	DesiredRevision string
+	SyncStatus      string
+	AutoSync        bool
+	LastSynced      time.Time
 }
 
 var config *util.Config = &util.Configs
@@ -30,6 +36,10 @@ var dockerCli *command.DockerCli
 
 func Init() (err error) {
 	err = initRepos()
+	if err != nil {
+		return err
+	}
+	err = loadState()
 	if err != nil {
 		return err
 	}
@@ -100,8 +110,14 @@ func initStacks() error {
 		}
 		swarmStack := newSwarmStackFromConfig(stack, stackRepo, stackConfig, config.SopsSecretsDiscovery)
 		stacks = append(stacks, swarmStack)
-		stackStatus[stack] = &StackStatus{}
-		stackStatus[stack].RepoURL = stackRepo.url
+		deployed, _ := lastDeployed(stack)
+		stackStatus[stack] = &StackStatus{
+			RepoURL:    stackRepo.url,
+			Revision:   deployed.Revision,
+			LastSynced: deployed.Time,
+			SyncStatus: SyncStatusUnknown,
+			AutoSync:   !stateOf(stack).Paused,
+		}
 	}
 	return nil
 }

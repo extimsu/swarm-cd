@@ -1,28 +1,27 @@
 import { ChakraProvider } from "@chakra-ui/react"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import App from "../src/App"
-import { StackStatus } from "../src/hooks/useFetchStatuses"
+import { jsonResponse, mockFetch, stackStatus } from "./fetchMock"
 
-const statuses: StackStatus[] = [
-  { Name: "frontend", Error: "", Revision: "aaaa1111", RepoURL: "https://example.com/frontend.git" },
-  {
-    Name: "backend",
-    Error: "could not deploy stack backend",
-    Revision: "bbbb2222",
-    RepoURL: "https://example.com/backend.git"
-  }
+const statuses = [
+  stackStatus({ Name: "frontend" }),
+  stackStatus({ Name: "backend", Error: "could not deploy stack backend", Revision: "bbbb2222" })
 ]
 
 describe("App", () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    window.location.hash = ""
+  })
 
   it("lists stacks and filters them by the search query", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(statuses) }))
+    mockFetch({ "/me": { Username: "ops", Role: "admin" }, "/stacks": statuses })
     render(<App />, { wrapper: ChakraProvider })
 
     expect(await screen.findByText("frontend")).toBeInTheDocument()
     expect(screen.getByText("backend")).toBeInTheDocument()
     expect(screen.getByText("could not deploy stack backend")).toBeInTheDocument()
+    expect(screen.getByText("ops (admin)")).toBeInTheDocument()
 
     fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "front" } })
 
@@ -31,11 +30,65 @@ describe("App", () => {
   })
 
   it("shows the error and disables search when statuses cannot be fetched", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }))
+    mockFetch({ "/me": { Username: "ops", Role: "admin" }, "/stacks": jsonResponse({ error: "docker is down" }, 500) })
     render(<App />, { wrapper: ChakraProvider })
 
-    expect(await screen.findByText("Network response was not ok")).toBeInTheDocument()
+    expect(await screen.findByText("docker is down")).toBeInTheDocument()
     expect(screen.getByPlaceholderText("Search...")).toBeDisabled()
     expect(screen.queryByText("No items available")).not.toBeInTheDocument()
+  })
+
+  it("asks to log in without a session, then shows the stacks", async () => {
+    const fetchMock = mockFetch({
+      "/me": jsonResponse({ error: "unauthorized" }, 401),
+      "POST /login": { Username: "ops", Role: "readonly" },
+      "/stacks": statuses
+    })
+    render(<App />, { wrapper: ChakraProvider })
+
+    fireEvent.change(await screen.findByLabelText(/Username/), { target: { value: "ops" } })
+    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: "secret" } })
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }))
+
+    expect(await screen.findByText("frontend")).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/login",
+      expect.objectContaining({ body: '{"Username":"ops","Password":"secret"}' })
+    )
+  })
+
+  it("returns to the login page when the session expires or on logout", async () => {
+    mockFetch({
+      "/me": { Username: "ops", Role: "admin" },
+      "/stacks": statuses,
+      "POST /logout": new Response(null, { status: 204 })
+    })
+    render(<App />, { wrapper: ChakraProvider })
+
+    fireEvent.click(await screen.findByRole("button", { name: "Log out" }))
+
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument()
+  })
+
+  it("shows an error when the session cannot be checked", async () => {
+    mockFetch({ "/me": jsonResponse({ error: "server down" }, 500) })
+    render(<App />, { wrapper: ChakraProvider })
+
+    expect(await screen.findByText("server down")).toBeInTheDocument()
+  })
+
+  it("opens the page of a stack from its route", async () => {
+    mockFetch({ "/me": { Username: "ops", Role: "admin" }, "/stacks": statuses, "/stacks/frontend/services": [] })
+    window.location.hash = "#/stacks/frontend"
+    render(<App />, { wrapper: ChakraProvider })
+
+    expect(await screen.findByRole("heading", { name: "frontend" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "Services" })).toBeInTheDocument()
+
+    await act(async () => {
+      window.location.hash = "#/stacks/nope"
+      window.dispatchEvent(new HashChangeEvent("hashchange"))
+    })
+    expect(await screen.findByText("No stack named nope")).toBeInTheDocument()
   })
 })

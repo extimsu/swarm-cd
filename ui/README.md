@@ -22,8 +22,9 @@ For the layout of this directory and the full list of npm scripts, see the
 npm run dev
 ```
 
-In development mode, the UI shows the sample data from
-`src/hooks/dummyStackStatuses.json` instead of calling the SwarmCD API.
+The development server sends API calls (`/stacks`, `/me`, `/login`, `/logout`)
+to a SwarmCD running on `localhost:8080`, so start one first, as described in
+[contributing](../docs/how-to/contribute.md). Log in with one of its users.
 
 ## Run the tests
 

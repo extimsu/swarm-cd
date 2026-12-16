@@ -19,7 +19,9 @@ Docker Swarm stacks in sync with them:
 - Renders compose files as Go templates from a values file.
 - Rotates Swarm configs and secrets automatically when their content changes.
 - Rolls out new images pushed under an existing tag.
-- Shows the state of every stack in a small web UI.
+- Has a web UI, with login and roles, that shows the sync status, health,
+  services, tasks, history, diff, logs and events of every stack, and lets
+  admins sync, roll back and delete stacks.
 
 ## Quickstart
 

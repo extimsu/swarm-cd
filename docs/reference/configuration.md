@@ -31,8 +31,37 @@ SwarmCD is configured with three YAML files: `config.yaml`, `repos.yaml` and
 | `sops_secrets_discovery` | boolean | `false` | Turn on sops secrets discovery for every stack. When `true`, the stack-level setting and every stack's `sops_files` are ignored. |
 | `always_pull_containers` | boolean | `true` | `true` deploys with `--resolve-image always`, which queries the registry for every image and pulls it if its digest changed. `false` deploys with `--resolve-image changed`, which only pulls an image when its reference in the stack file changes. Stacks can override it. |
 | `address` | string | `0.0.0.0:8080` | Address the web UI and HTTP API listen on. |
+| `users` | map | none | Users of the web UI and HTTP API. See [Users](#users). |
 | `repos` | map | none | Repos, in the format of `repos.yaml`. When set, `repos.yaml` isn't read. |
 | `stacks` | map | none | Stacks, in the format of `stacks.yaml`. When set, `stacks.yaml` isn't read. |
+
+## Users
+
+Each key under `users` is a user name. Names are converted to lowercase, like
+every other key.
+
+| Key | Type | Required | Description |
+|---|---|---|---|
+| `password_hash` | string | yes | bcrypt hash of the password. |
+| `role` | string | yes | `admin` or `readonly`. See the [HTTP API reference](http-api.md#authentication) for what each can do. |
+
+SwarmCD exits at startup if a role or hash is invalid. To hash a password:
+
+```bash
+docker run --rm httpd:alpine htpasswd -nbB admin 'my password' | cut -d: -f2
+```
+
+When `users` is empty or missing, SwarmCD creates a user `admin` with the
+`admin` role and a random password, and logs the password once, at the first
+start:
+
+```text
+level=WARN msg="no users configured, generated an admin user; set users in config.yaml to replace it" username=admin password=...
+```
+
+The hash of that password, and the key that signs session cookies, are kept in
+`<repos_path>/.swarm-cd-auth.json`. Delete that file to get a new password.
+Unless `repos_path` is on a volume, a new container creates a new password.
 
 ## repos.yaml
 
@@ -123,6 +152,16 @@ always_pull_containers: true
 
 # The web UI address
 address: 0.0.0.0:8080
+
+# Users of the web UI and HTTP API, with bcrypt password hashes.
+# Without users, SwarmCD generates an admin password and logs it.
+users:
+  admin:
+    password_hash: "$2y$05$..."
+    role: admin
+  viewer:
+    password_hash: "$2y$05$..."
+    role: readonly
 ```
 
 ### repos.yaml

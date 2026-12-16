@@ -23,6 +23,11 @@ The configuration is read only at this point, so SwarmCD has to be restarted to
 pick up changes to its own files. The checkouts live in the container's
 filesystem, not in a volume, so a new container clones the repos again.
 
+SwarmCD also keeps two files in `repos_path`: `.swarm-cd-state.json`, with the
+deployment history and auto-sync setting of each stack, and
+`.swarm-cd-auth.json`, with the session key. Put `repos_path` on a volume to keep
+them across containers.
+
 ## The update loop
 
 The first update starts as soon as SwarmCD is ready. In each update, every stack
@@ -36,6 +41,9 @@ it, so they take turns.
 
 When a stack fails, SwarmCD records the error in that stack's status and moves
 on. The next update tries again from scratch.
+
+A stack with auto-sync turned off is still pulled and rendered in each update,
+so its sync status stays current, but it isn't deployed.
 
 ## What happens to one stack
 
@@ -53,7 +61,8 @@ For each stack, a worker:
 8. Runs `docker stack deploy` with that file.
 
 If every step succeeds, the stack's status gets the commit hash. Otherwise it
-gets the error. [Secrets, SOPS and rotation](secrets-and-rotation.md) explains
+gets the error. Either way, the deployment goes into the stack's history when
+its revision or error differs from the previous one. [Secrets, SOPS and rotation](secrets-and-rotation.md) explains
 steps 5 and 6.
 
 ## Every update deploys every stack
@@ -87,18 +96,41 @@ setup: high enough that an update finishes in reasonable time, low enough not to
 overload the manager. Because stacks from the same repo take turns, a value
 higher than the number of repos doesn't speed things up.
 
-## Stack status
+## Sync status and health
 
-The status shown in the UI is kept in memory and starts empty when SwarmCD
-starts. It reflects whether `docker stack deploy` accepted the stack, not
-whether the services are healthy: SwarmCD deploys with `--detach` and doesn't
-wait for the services to converge.
+After each pull, SwarmCD compares the rendered compose file (after step 3) with
+the one it last deployed. The stack is `Synced` when they are equal and
+`OutOfSync` when they differ, for example while auto-sync is off or after a
+deployment failed. The comparison is against what SwarmCD deployed, not against
+the Swarm, so a service changed by hand still shows as `Synced`.
+
+Health comes from the Swarm: a stack is `Degraded` when one of its services runs
+fewer tasks than it should, `Progressing` while a service is being updated, and
+`Missing` when it has no services. SwarmCD deploys with `--detach`, so a
+successful deployment can still lead to a degraded stack.
+
+## Manual actions
+
+Admins can act on a stack from the UI or the API:
+
+- **Refresh** pulls the branch and updates the sync status without deploying.
+- **Sync** pulls and deploys now, without waiting for the next update. It works
+  whether auto-sync is on or off.
+- **Rollback** deploys a revision from the history, checked out from Git, and
+  turns auto-sync off, so that the next update doesn't deploy the head of the
+  branch again. Turn auto-sync back on, or sync, to return to the branch.
+- **Delete** turns auto-sync off and runs `docker stack rm`. The stack stays in
+  SwarmCD, as `Missing`, until it is synced again or removed from `stacks.yaml`.
+
+Manual actions take the same per-repo lock as the update loop, so they wait for
+an update of a stack from the same repo to finish.
 
 ## What SwarmCD doesn't do
 
-- It doesn't remove stacks. A stack deleted from `stacks.yaml` keeps running.
+- It doesn't remove stacks deleted from `stacks.yaml`; they keep running. Delete
+  them from the UI first.
 - It doesn't remove services. SwarmCD doesn't pass `--prune`, so a service
   deleted from a compose file keeps running.
-- It doesn't react to pushes. There are no webhooks or manual sync; changes
-  arrive with the next update.
+- It doesn't react to pushes. There are no webhooks; changes arrive with the
+  next update, or with a manual sync.
 - It doesn't watch its own configuration files.

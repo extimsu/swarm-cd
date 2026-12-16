@@ -15,7 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/docker/docker/api/types/events"
+	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/swarm"
+	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
@@ -26,14 +29,28 @@ import (
 func isolate(t *testing.T, cfg *util.Config) {
 	t.Helper()
 	oldConfig, oldRepos, oldStacks, oldStatus, oldCli, oldLogger := config, repos, stacks, stackStatus, dockerCli, logger
+	oldStates, oldManifests, oldStatePath := stackStates, desiredManifests, statePath
 	t.Cleanup(func() {
 		config, repos, stacks, stackStatus, dockerCli, logger = oldConfig, oldRepos, oldStacks, oldStatus, oldCli, oldLogger
+		stackStates, desiredManifests, statePath = oldStates, oldManifests, oldStatePath
 	})
 	config = cfg
 	repos = map[string]*stackRepo{}
 	stacks = nil
 	stackStatus = map[string]*StackStatus{}
+	stackStates = map[string]*stackState{}
+	desiredManifests = map[string]string{}
+	statePath = ""
 	logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+// updateStack pulls, renders and deploys a stack, like one pass of the update loop.
+func updateStack(s *swarmStack) (string, error) {
+	revision, manifest, err := s.refresh()
+	if err != nil {
+		return "", err
+	}
+	return revision, s.deployManifest(manifest)
 }
 
 // newRemote creates a git repository whose main branch holds files and returns its path.
@@ -102,7 +119,8 @@ func unauthorizedServer(t *testing.T) string {
 	return srv.URL + "/private.git"
 }
 
-// fakeDocker is the subset of the Docker Engine API that `docker stack deploy` uses.
+// fakeDocker is the subset of the Docker Engine API that `docker stack deploy`
+// and `docker stack rm` and the cluster views use.
 type fakeDocker struct {
 	manager bool
 
@@ -110,6 +128,14 @@ type fakeDocker struct {
 	services []swarm.ServiceSpec
 	secrets  []swarm.SecretSpec
 	configs  []swarm.ConfigSpec
+	removed  []string
+
+	// served to the cluster views
+	listed []swarm.Service
+	tasks  []swarm.Task
+	nodes  []swarm.Node
+	events []events.Message
+	logs   string
 }
 
 // startFakeDocker serves the fake API and points the package docker CLI at it.
@@ -153,8 +179,51 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/configs":
 		writeObjects(w, f.configs)
 		return
-	case r.Method == http.MethodGet && (path == "/services" || path == "/networks"):
+	case r.Method == http.MethodGet && path == "/services":
+		args, err := filters.FromJSON(r.URL.Query().Get("filters"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		listed := []swarm.Service{}
+		for _, service := range f.listed {
+			if args.MatchKVList("label", service.Spec.Labels) {
+				listed = append(listed, service)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(listed)
+		return
+	case r.Method == http.MethodGet && strings.HasSuffix(path, "/logs"):
+		w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
+		_, _ = stdcopy.NewStdWriter(w, stdcopy.Stdout).Write([]byte(f.logs))
+		return
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/services/"):
+		for _, service := range f.listed {
+			if path == "/services/"+service.ID {
+				_ = json.NewEncoder(w).Encode(service)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"no such service"}`))
+		return
+	case r.Method == http.MethodGet && path == "/tasks":
+		_ = json.NewEncoder(w).Encode(f.tasks)
+		return
+	case r.Method == http.MethodGet && path == "/nodes":
+		_ = json.NewEncoder(w).Encode(f.nodes)
+		return
+	case r.Method == http.MethodGet && path == "/events":
+		for _, event := range f.events {
+			_ = json.NewEncoder(w).Encode(event)
+		}
+		return
+	case r.Method == http.MethodGet && path == "/networks":
 		_, _ = w.Write([]byte("[]"))
+		return
+	case r.Method == http.MethodDelete:
+		f.removed = append(f.removed, path)
+		w.WriteHeader(http.StatusNoContent)
 		return
 	case path == "/services/create":
 		target = &f.services

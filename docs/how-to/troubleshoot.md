@@ -5,19 +5,21 @@ start at all.
 
 ## Check the stack status
 
-Open the UI at `http://<manager-ip>:8080`. A stack whose last update failed
-shows an **Error** line with the reason. The same information is available as
-JSON:
+Open the UI at `http://<manager-ip>:8080` and log in. A stack whose last update
+failed shows an **Error** line with the reason. The same information is
+available as JSON:
 
 ```bash
-curl http://<manager-ip>:8080/stacks
+curl -u <user>:<password> http://<manager-ip>:8080/stacks
 ```
 
 An empty `Error` means the last update succeeded, and `Revision` is the commit
 that was deployed. See the [HTTP API reference](../reference/http-api.md).
 
-SwarmCD only reports whether `docker stack deploy` succeeded. If a service in
-the stack doesn't start, check it with Docker:
+If a service in the stack doesn't start, the stack's health is `Degraded`. Open
+the stack in the UI: the **Services** tab shows each task with its error, and
+the **Logs** and **Events** tabs show what the services printed and what the
+Swarm did. The same with Docker:
 
 ```bash
 docker stack ps <stack-name> --no-trunc

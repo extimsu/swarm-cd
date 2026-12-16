@@ -19,6 +19,7 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"golang.org/x/crypto/bcrypt"
 )
 
 var binary string
@@ -112,7 +113,7 @@ func TestExitsWhenAddressIsTaken(t *testing.T) {
 	defer listener.Close()
 
 	out, code := runToExit(t, writeConfigs(t, map[string]string{
-		"config.yaml": "address: " + listener.Addr().String() + "\n",
+		"config.yaml": "address: " + listener.Addr().String() + "\nrepos_path: " + t.TempDir() + "\n",
 		"repos.yaml":  "",
 		"stacks.yaml": "",
 	}))
@@ -153,8 +154,13 @@ func newRemote(t *testing.T) string {
 func TestClonesRepoRunsUpdateLoopAndReportsStatus(t *testing.T) {
 	remote := newRemote(t)
 	address := freeAddress(t)
+	hash, err := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cmd := command(writeConfigs(t, map[string]string{
-		"config.yaml": fmt.Sprintf("address: %s\nrepos_path: %s\n", address, t.TempDir()),
+		"config.yaml": fmt.Sprintf("address: %s\nrepos_path: %s\nusers:\n  ops:\n    password_hash: %q\n    role: admin\n",
+			address, t.TempDir(), hash),
 		"repos.yaml":  "app:\n  url: " + remote + "\n",
 		"stacks.yaml": "web:\n  repo: app\n  branch: main\n  compose_file: compose.yaml\n",
 	}))
@@ -173,13 +179,13 @@ func TestClonesRepoRunsUpdateLoopAndReportsStatus(t *testing.T) {
 	for {
 		stacks, err := getStacks(address)
 		if err == nil && len(stacks) == 1 && stacks[0]["Error"] != "" {
-			want := map[string]string{"Name": "web", "RepoURL": remote}
+			want := map[string]any{"Name": "web", "RepoURL": remote, "AutoSync": true, "Health": "Unknown", "SyncStatus": "OutOfSync"}
 			for key, value := range want {
 				if stacks[0][key] != value {
-					t.Errorf("stack %s = %q, want %q", key, stacks[0][key], value)
+					t.Errorf("stack %s = %v, want %v", key, stacks[0][key], value)
 				}
 			}
-			if !strings.Contains(stacks[0]["Error"], "could not deploy stack web") {
+			if !strings.Contains(stacks[0]["Error"].(string), "could not deploy stack web") {
 				t.Errorf("stack error = %q, want deploy error", stacks[0]["Error"])
 			}
 			break
@@ -201,12 +207,20 @@ func TestClonesRepoRunsUpdateLoopAndReportsStatus(t *testing.T) {
 	}
 }
 
-func getStacks(address string) ([]map[string]string, error) {
-	resp, err := http.Get("http://" + address + "/stacks")
+func getStacks(address string) ([]map[string]any, error) {
+	req, err := http.NewRequest(http.MethodGet, "http://"+address+"/stacks", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.SetBasicAuth("ops", "secret")
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	var stacks []map[string]string
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GET /stacks = %d", resp.StatusCode)
+	}
+	var stacks []map[string]any
 	return stacks, json.NewDecoder(resp.Body).Decode(&stacks)
 }

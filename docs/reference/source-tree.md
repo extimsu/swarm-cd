@@ -5,9 +5,9 @@
 | Path | Content |
 |---|---|
 | `cmd/` | `main` package: loads the configuration, starts the update loop and the web server. |
-| `swarmcd/` | Update loop, Git repo handling, compose file rendering, secret decryption, config and secret rotation, stack deployment. |
+| `swarmcd/` | Update loop, Git repo handling, compose file rendering, secret decryption, config and secret rotation, stack deployment, manual actions, deployment history and Swarm queries for services, logs and events. |
 | `util/` | Configuration loading, logging, sops decryption. |
-| `web/` | HTTP routes and handlers. |
+| `web/` | HTTP routes and handlers, login and sessions. |
 | `internal/` | Test helpers. |
 | `e2e/` | End-to-end tests that build and run the SwarmCD binary. |
 | `ui/` | Web UI. |
@@ -26,14 +26,15 @@ The UI is a React app built with Vite and the Chakra UI components.
 ```text
 ui/
 ├── src/
-│   ├── components/   # React components
-│   ├── hooks/        # React hooks, including the /stacks client and its development data
-│   ├── App.tsx       # Main App component
+│   ├── components/   # React components: login page, stack list, stack page
+│   ├── hooks/        # useApi, which fetches and polls API routes
+│   ├── api.ts        # API client and response types
+│   ├── App.tsx       # Login check, routing between the stack list and stack pages
 │   └── main.tsx      # Entry point
 ├── tests/            # Vitest tests and setup
 ├── index.html        # HTML entry point for Vite
 ├── package.json      # Project metadata and scripts
-├── vite.config.ts    # Vite configuration
+├── vite.config.ts    # Vite configuration, including the API proxy of the dev server
 └── vitest.config.ts  # Vitest configuration
 ```
 
@@ -43,7 +44,7 @@ Run them from the `ui` directory.
 
 | Command | Description |
 |---|---|
-| `npm run dev` | Start the Vite development server. In development mode the UI shows the data in `src/hooks/dummyStackStatuses.json` instead of calling `/stacks`. |
+| `npm run dev` | Start the Vite development server. It sends API calls to a SwarmCD running on `localhost:8080`. |
 | `npm run build` | Lint, type-check and build the UI into `dist/`. |
 | `npm run lint` | Run ESLint. Any warning fails. |
 | `npm run format` | Format the code with Prettier. |

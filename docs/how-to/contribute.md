@@ -81,12 +81,14 @@ SwarmCD needs its configuration files and access to a Docker Swarm manager. Put
 CONFIGS_PATH=/path/to/configs LOG_LEVEL=debug ./swarm-cd
 ```
 
-SwarmCD clones the repos into `./repos` and serves the HTTP API on port 8080,
-for example `curl localhost:8080/stacks`.
+SwarmCD clones the repos into `./repos` and serves the HTTP API on port 8080.
+Without `users` in `config.yaml`, it logs a generated `admin` password at the
+first start; use it with, for example, `curl -u admin:<password>
+localhost:8080/stacks`.
 
 The UI page at `/ui` is served from `./ui` relative to the working directory,
 which only holds the built UI inside the Docker image. To work on the UI, use
-its development server instead.
+its development server instead: it sends API calls to the SwarmCD on port 8080.
 
 ## Work on the UI
 

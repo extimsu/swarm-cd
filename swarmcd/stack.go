@@ -51,7 +51,8 @@ func newSwarmStackFromConfig(name string, repo *stackRepo, stackConfig *util.Sta
 	)
 }
 
-func (swarmStack *swarmStack) updateStack() (revision string, err error) {
+// refresh pulls the stack's branch and renders its compose file: the desired state.
+func (swarmStack *swarmStack) refresh() (revision string, manifest []byte, err error) {
 	log := logger.With(
 		slog.String("stack", swarmStack.name),
 		slog.String("branch", swarmStack.branch),
@@ -60,53 +61,59 @@ func (swarmStack *swarmStack) updateStack() (revision string, err error) {
 	log.Debug("pulling changes...")
 	revision, err = swarmStack.repo.pullChanges(swarmStack.branch)
 	if err != nil {
-		return
+		return "", nil, err
 	}
 	log.Debug("changes pulled", "revision", revision)
 
-	log.Debug("reading stack file...")
-	stackBytes, err := swarmStack.readStack()
-	if err != nil {
-		return
-	}
+	manifest, err = swarmStack.render()
+	return revision, manifest, err
+}
 
-	if swarmStack.valuesFile != "" {
-		log.Debug("rendering template...")
-		stackBytes, err = swarmStack.renderComposeTemplate(stackBytes)
+// render reads the compose file from the checkout and renders its template.
+func (swarmStack *swarmStack) render() ([]byte, error) {
+	stackBytes, err := swarmStack.readStack()
+	if err != nil || swarmStack.valuesFile == "" {
+		return stackBytes, err
 	}
-	if err != nil {
-		return
-	}
+	return swarmStack.renderComposeTemplate(stackBytes)
+}
+
+// deployManifest decrypts secrets, rotates configs and secrets and deploys a
+// rendered compose file. Secrets are read from the current checkout.
+func (swarmStack *swarmStack) deployManifest(manifest []byte) error {
+	log := logger.With(
+		slog.String("stack", swarmStack.name),
+		slog.String("branch", swarmStack.branch),
+	)
 
 	log.Debug("parsing stack content...")
-	stackContents, err := swarmStack.parseStackString([]byte(stackBytes))
+	stackContents, err := swarmStack.parseStackString(manifest)
 	if err != nil {
-		return
+		return err
 	}
 
 	log.Debug("decrypting secrets...")
 	err = swarmStack.decryptSopsFiles(stackContents)
 	if err != nil {
-		return "", fmt.Errorf("failed to decrypt one or more sops files for %s stack: %w", swarmStack.name, err)
+		return fmt.Errorf("failed to decrypt one or more sops files for %s stack: %w", swarmStack.name, err)
 	}
 
 	if config.AutoRotate {
 		log.Debug("rotating configs and secrets...")
 		err = swarmStack.rotateConfigsAndSecrets(stackContents)
 		if err != nil {
-			return
+			return err
 		}
 	}
 
 	log.Debug("writing stack to file...")
 	err = swarmStack.writeStack(stackContents)
 	if err != nil {
-		return
+		return err
 	}
 
 	log.Debug("deploying stack...")
-	err = swarmStack.deployStack()
-	return
+	return swarmStack.deployStack()
 }
 
 func (swarmStack *swarmStack) readStack() ([]byte, error) {
@@ -289,6 +296,18 @@ func (swarmStack *swarmStack) deployStack() error {
 	err := cmd.Execute()
 	if err != nil {
 		return fmt.Errorf("could not deploy stack %s: %s", swarmStack.name, err)
+	}
+	return nil
+}
+
+// removeStack runs `docker stack rm`.
+func (swarmStack *swarmStack) removeStack() error {
+	cmd := stack.NewStackCommand(dockerCli)
+	cmd.SetArgs([]string{"rm", swarmStack.name})
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	if err := cmd.Execute(); err != nil {
+		return fmt.Errorf("could not remove stack %s: %w", swarmStack.name, err)
 	}
 	return nil
 }

@@ -109,7 +109,7 @@ func TestInitStacks(t *testing.T) {
 	if len(stacks) != 1 || !reflect.DeepEqual(stacks[0], want) {
 		t.Errorf("stacks = %+v, want [%+v]", stacks, want)
 	}
-	if got := stackStatus["web"]; got == nil || *got != (StackStatus{RepoURL: "https://example.com/app.git"}) {
+	if got := stackStatus["web"]; got == nil || *got != (StackStatus{RepoURL: "https://example.com/app.git", SyncStatus: SyncStatusUnknown, AutoSync: true}) {
 		t.Errorf("stackStatus[web] = %+v", got)
 	}
 }

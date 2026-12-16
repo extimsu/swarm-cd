@@ -1,12 +1,13 @@
 import { render, screen } from "@testing-library/react"
+import { StackStatus } from "../../src/api"
 import StatusCardList from "../../src/components/StatusCardList"
-import { StackStatus } from "../../src/hooks/useFetchStatuses"
+import { stackStatus } from "../fetchMock"
 
 describe("StatusCardList", () => {
   const statuses: StackStatus[] = [
-    { Name: "Foobar", Error: "", Revision: "1.0.0", RepoURL: "https://www.url1.com" },
-    { Name: "FooFoo", Error: "", Revision: "2.0.0", RepoURL: "https://www.url2.com" },
-    { Name: "Boobaz", Error: "Oh no!!!", Revision: "2.0.0", RepoURL: "https://www.url3.com" }
+    stackStatus({ Name: "Foobar", Revision: "1.0.0", RepoURL: "https://www.url1.com" }),
+    stackStatus({ Name: "FooFoo", Revision: "2.0.0", RepoURL: "https://www.url2.com" }),
+    stackStatus({ Name: "Boobaz", Error: "Oh no!!!", Revision: "2.0.0", RepoURL: "https://www.url3.com" })
   ]
 
   it("should render no statuses if the list of statuses is empty", () => {

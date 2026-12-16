@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 
 	"github.com/go-git/go-git/v5"
@@ -98,4 +99,34 @@ func (repo *stackRepo) pullChanges(branch string) (revision string, err error) {
 	}
 	// return HEAD commit short hash
 	return ref.Hash().String()[:8], nil
+}
+
+// checkoutRevision checks out the commit a (short) hash points to.
+func (repo *stackRepo) checkoutRevision(revision string) error {
+	hash, err := repo.gitRepoObject.ResolveRevision(plumbing.Revision(revision))
+	if err != nil {
+		return fmt.Errorf("could not find revision %s in %s repo: %w", revision, repo.name, err)
+	}
+	workTree, err := repo.gitRepoObject.Worktree()
+	if err != nil {
+		return fmt.Errorf("could not get %s repo worktree: %w", repo.name, err)
+	}
+	if err := workTree.Checkout(&git.CheckoutOptions{Hash: *hash, Force: true}); err != nil {
+		return fmt.Errorf("could not checkout revision %s in %s repo: %w", revision, repo.name, err)
+	}
+	return nil
+}
+
+// commitMessage returns the first line of a revision's commit message, or "" if it can't be read.
+func (repo *stackRepo) commitMessage(revision string) string {
+	hash, err := repo.gitRepoObject.ResolveRevision(plumbing.Revision(revision))
+	if err != nil {
+		return ""
+	}
+	commit, err := repo.gitRepoObject.CommitObject(*hash)
+	if err != nil {
+		return ""
+	}
+	message, _, _ := strings.Cut(strings.TrimSpace(commit.Message), "\n")
+	return message
 }

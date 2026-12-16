@@ -26,7 +26,7 @@ Releases are listed on the [GitHub releases page](https://github.com/m-adawi/swa
 | `/app` | Working directory. Default location of the configuration files. |
 | `/app/swarm-cd` | SwarmCD binary. |
 | `/app/ui` | Built web UI. |
-| `/app/repos` | Default checkout directory of the repos (`repos_path`). Not a volume. |
+| `/app/repos` | Default checkout directory of the repos (`repos_path`), also holding the deployment history and the session key. Not a volume. |
 | `/entrypoint.sh` | Entrypoint. |
 
 ## Entrypoint and command

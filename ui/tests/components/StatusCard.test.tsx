@@ -1,37 +1,43 @@
+import { ChakraProvider } from "@chakra-ui/react"
 import { render, screen } from "@testing-library/react"
 import StatusCard from "../../src/components/StatusCard"
+import { stackStatus } from "../fetchMock"
 
 describe("StatusCard", () => {
-  const status = { name: "Some Name Here", revision: "3.76.1", repoURL: "https://www.github.com/1234" }
+  it("shows the name, revision, repo URL and badges", () => {
+    render(<StatusCard status={stackStatus({ Health: "Degraded", SyncStatus: "OutOfSync" })} />, {
+      wrapper: ChakraProvider
+    })
 
-  it("should render name, revision, and repoURL properties", () => {
-    render(<StatusCard name={status.name} error={""} revision={status.revision} repoURL={status.repoURL} />)
-
-    for (const value of Object.values(status)) {
-      const valueElement = screen.getByText(new RegExp(value, "i"))
-      expect(valueElement).toBeInTheDocument()
-    }
+    expect(screen.getByText("web")).toBeInTheDocument()
+    expect(screen.getByText("aaaa1111")).toBeInTheDocument()
+    expect(screen.getByText("Degraded")).toBeInTheDocument()
+    expect(screen.getByText("Out of sync")).toBeInTheDocument()
+    expect(screen.queryByText("Auto-sync off")).not.toBeInTheDocument()
   })
 
-  it("should render repoURL as a link", () => {
-    render(<StatusCard name={status.name} error={""} revision={status.revision} repoURL={status.repoURL} />)
+  it("links the name to the stack page and the repo URL to the repo", () => {
+    render(<StatusCard status={stackStatus({ Name: "my app" })} />, { wrapper: ChakraProvider })
 
-    const repoUrlElement = screen.getByRole("link", { name: status.repoURL })
-    expect(repoUrlElement).toBeInTheDocument()
-    expect(repoUrlElement).toHaveAttribute("href", status.repoURL)
+    expect(screen.getByRole("link", { name: "my app" })).toHaveAttribute("href", "#/stacks/my%20app")
+    expect(screen.getByRole("link", { name: "https://example.com/web.git" })).toHaveAttribute(
+      "href",
+      "https://example.com/web.git"
+    )
   })
 
-  it("should not render error if it is empty", () => {
-    render(<StatusCard name={status.name} error={""} revision={status.revision} repoURL={status.repoURL} />)
+  it("shows errors, missing deployments and auto-sync being off", () => {
+    render(<StatusCard status={stackStatus({ Error: "Oh no!", Revision: "", AutoSync: false })} />, {
+      wrapper: ChakraProvider
+    })
 
-    const errorText = screen.queryByText(/error/i)
-    expect(errorText).not.toBeInTheDocument()
+    expect(screen.getByText("Oh no!")).toBeInTheDocument()
+    expect(screen.getByText("not deployed")).toBeInTheDocument()
+    expect(screen.getByText("Auto-sync off")).toBeInTheDocument()
   })
 
-  it("should render error if it is not empty", () => {
-    render(<StatusCard name={status.name} error={"Oh no!"} revision={status.revision} repoURL={status.repoURL} />)
-
-    const errorText = screen.queryByText(/error/i)
-    expect(errorText).toBeInTheDocument()
+  it("does not show an error row when there is none", () => {
+    render(<StatusCard status={stackStatus()} />, { wrapper: ChakraProvider })
+    expect(screen.queryByText(/error/i)).not.toBeInTheDocument()
   })
 })

@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/spf13/viper"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type StackConfig struct {
@@ -25,6 +26,16 @@ type RepoConfig struct {
 	PasswordFile string `mapstructure:"password_file"`
 }
 
+type UserConfig struct {
+	PasswordHash string `mapstructure:"password_hash"`
+	Role         string
+}
+
+const (
+	RoleAdmin    = "admin"
+	RoleReadonly = "readonly"
+)
+
 type Config struct {
 	ReposPath            string                  `mapstructure:"repos_path"`
 	UpdateInterval       int                     `mapstructure:"update_interval"`
@@ -35,6 +46,7 @@ type Config struct {
 	SopsSecretsDiscovery bool                    `mapstructure:"sops_secrets_discovery"`
 	Address              string                  `mapstructure:"address"`
 	AlwaysPullContainers bool                    `mapstructure:"always_pull_containers"`
+	Users                map[string]*UserConfig  `mapstructure:"users"`
 }
 
 var Configs Config
@@ -58,8 +70,7 @@ func LoadConfigs() (err error) {
 			return fmt.Errorf("could not load stacks file: %w", err)
 		}
 	}
-	validateConfig()
-	return nil
+	return validateConfig()
 }
 
 func getConfigsPath() string {
@@ -111,9 +122,18 @@ func readStackConfigs(path string) (err error) {
 	return stacksViper.Unmarshal(&Configs.StackConfigs)
 }
 
-func validateConfig() {
+func validateConfig() error {
 	if Configs.Concurrency <= 0 {
 		Logger.Warn(fmt.Sprintf("Invalid `config.concurrency value`, using default: %v", defaultWorkers))
 		Configs.Concurrency = defaultWorkers
 	}
+	for name, user := range Configs.Users {
+		if user == nil || (user.Role != RoleAdmin && user.Role != RoleReadonly) {
+			return fmt.Errorf("user %s: role must be %q or %q", name, RoleAdmin, RoleReadonly)
+		}
+		if _, err := bcrypt.Cost([]byte(user.PasswordHash)); err != nil {
+			return fmt.Errorf("user %s: password_hash is not a bcrypt hash: %w", name, err)
+		}
+	}
+	return nil
 }

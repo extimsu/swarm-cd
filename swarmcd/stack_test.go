@@ -79,7 +79,7 @@ func TestUpdateStackDeploysRenderedDecryptedAndRotatedStack(t *testing.T) {
 	docker := startFakeDocker(t, true)
 	stack, head := newDemoStack(t)
 
-	revision, err := stack.updateStack()
+	revision, err := updateStack(stack)
 	if err != nil {
 		t.Fatalf("updateStack() error = %v", err)
 	}
@@ -115,7 +115,7 @@ func TestUpdateStackWithoutAutoRotateKeepsNames(t *testing.T) {
 	docker := startFakeDocker(t, true)
 	stack, _ := newDemoStack(t)
 
-	if _, err := stack.updateStack(); err != nil {
+	if _, err := updateStack(stack); err != nil {
 		t.Fatalf("updateStack() error = %v", err)
 	}
 	if len(docker.secrets) != 1 || docker.secrets[0].Name != "demo_db_password" {
@@ -156,7 +156,7 @@ func TestUpdateStackErrors(t *testing.T) {
 			stack, _ := newDemoStack(t)
 			tt.mutate(t, stack)
 
-			_, err := stack.updateStack()
+			_, err := updateStack(stack)
 			mustContain(t, err, tt.wantErr)
 		})
 	}
