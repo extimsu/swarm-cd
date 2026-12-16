@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/m-adawi/swarm-cd/swarmcd"
@@ -26,7 +25,7 @@ func main() {
 
 func handleInitError(err error) {
 	if err != nil {
-		fmt.Println(err)
+		println("initialization failed")
 		os.Exit(1)
 	}
 }
